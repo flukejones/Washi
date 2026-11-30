@@ -13,7 +13,7 @@ extension WashiXMLElement {
     }
 
     /// 深さ優先で最初に見つかる、localName が一致する子孫要素。
-    func firstDescendant(localName: String) -> WashiXMLElement? {
+    public func firstDescendant(localName: String) -> WashiXMLElement? {
         for child in childElements {
             if child.localName == localName { return child }
             if let found = child.firstDescendant(localName: localName) { return found }
@@ -22,7 +22,7 @@ extension WashiXMLElement {
     }
 
     /// localName が一致する全子孫要素(文書順)。
-    func descendants(localName: String) -> [WashiXMLElement] {
+    public func descendants(localName: String) -> [WashiXMLElement] {
         var result: [WashiXMLElement] = []
         for child in childElements {
             if child.localName == localName { result.append(child) }

@@ -3,46 +3,46 @@ import Foundation
 // FoundationXML の XMLDocument は macOS 専用のため、XMLParser(全プラットフォーム)
 // から組み立てる最小の DOM。WashiCore が使う範囲(要素・テキスト・名前空間・属性)だけを持つ。
 
-class WashiXMLNode {
-    enum Kind { case element, text }
+public class WashiXMLNode {
+    public enum Kind: Sendable { case element, text }
 
-    let kind: Kind
-    fileprivate(set) weak var parent: WashiXMLElement?
+    public let kind: Kind
+    public fileprivate(set) weak var parent: WashiXMLElement?
 
     fileprivate init(kind: Kind) { self.kind = kind }
 
     /// 要素では子孫テキストの連結、テキストでは本文。
-    var stringValue: String { "" }
+    public var stringValue: String { "" }
 
     func detach() {
         parent?.removeChild(self)
     }
 }
 
-final class WashiXMLText: WashiXMLNode {
-    fileprivate(set) var text: String
+public final class WashiXMLText: WashiXMLNode {
+    public fileprivate(set) var text: String
 
     fileprivate init(_ text: String) {
         self.text = text
         super.init(kind: .text)
     }
 
-    override var stringValue: String { text }
+    override public var stringValue: String { text }
 }
 
-final class WashiXMLElement: WashiXMLNode {
-    struct Attribute {
-        let name: String
-        let localName: String
-        let uri: String?
-        let value: String
+public final class WashiXMLElement: WashiXMLNode {
+    public struct Attribute: Sendable {
+        public let name: String
+        public let localName: String
+        public let uri: String?
+        public let value: String
     }
 
-    let name: String
-    let localName: String
-    let uri: String?
-    let attributes: [Attribute]
-    private(set) var children: [WashiXMLNode] = []
+    public let name: String
+    public let localName: String
+    public let uri: String?
+    public let attributes: [Attribute]
+    public private(set) var children: [WashiXMLNode] = []
 
     fileprivate init(name: String, localName: String, uri: String?, attributes: [Attribute]) {
         self.name = name
@@ -52,7 +52,7 @@ final class WashiXMLElement: WashiXMLNode {
         super.init(kind: .element)
     }
 
-    override var stringValue: String {
+    override public var stringValue: String {
         // 深い木で再帰しないよう明示スタックで文書順に走査する
         var result = ""
         var stack: [WashiXMLNode] = children.reversed()
@@ -67,16 +67,16 @@ final class WashiXMLElement: WashiXMLNode {
     }
 
     /// 修飾名(`epub:type` 等)で引く。名前空間宣言は属性に含まない。
-    func attribute(forName name: String) -> String? {
+    public func attribute(forName name: String) -> String? {
         attributes.first { $0.name == name }?.value
     }
 
-    func attribute(forLocalName localName: String, uri: String) -> String? {
+    public func attribute(forLocalName localName: String, uri: String) -> String? {
         attributes.first { $0.localName == localName && $0.uri == uri }?.value
     }
 
     /// 直下の子要素のうちローカル名と名前空間 URI が一致するもの。
-    func elements(forLocalName localName: String, uri: String) -> [WashiXMLElement] {
+    public func elements(forLocalName localName: String, uri: String) -> [WashiXMLElement] {
         children.compactMap { node in
             guard let element = node as? WashiXMLElement,
                   element.localName == localName, element.uri == uri else { return nil }

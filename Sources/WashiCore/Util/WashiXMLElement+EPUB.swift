@@ -8,7 +8,7 @@ import Foundation
 /// 出版物の文書走査で共有する WashiXMLElement の探索。localName は大文字小文字を
 /// 区別して比較する(EPUB の XHTML・SVG は小文字の要素名が仕様要件)。
 extension WashiXMLElement {
-    var childElements: [WashiXMLElement] {
+    public var childElements: [WashiXMLElement] {
         children.compactMap { $0 as? WashiXMLElement }
     }
 

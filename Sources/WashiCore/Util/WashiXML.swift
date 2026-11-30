@@ -90,32 +90,47 @@ enum WashiXML {
         }
     }
 
-    /// 外部実体は決して読み込まない(EPUB RS 3.3 §3.6 の要件 + XXE 対策)
-    private static let options: XMLNode.Options = [
-        .nodePreserveWhitespace, .nodeLoadExternalEntitiesNever,
-    ]
-
-    static func document(from data: Data) throws -> XMLDocument {
-        try validateProlog(data)   // ← 生データ先行の現順序は維持(変更禁止)
-        // 外部 DTD 参照付き DOCTYPE の XHTML では .nodeLoadExternalEntitiesNever の
-        // 下で名前付き実体(&nbsp; 等)が空展開され、素パースが成功して catch の
-        // 救済に入らない。既知実体を含むなら先に数値参照へ畳んでから解析し、
+    /// 外部実体は決して読み込まない(EPUB RS 3.3 §3.6 の要件 + XXE 対策)。
+    /// 木は validateStructure と同じ XMLParser で組むため、深さ・要素数の上限は
+    /// DOM 構築前の検査だけで保証される。
+    static func rootElement(from data: Data) throws -> WashiXMLElement {
+        // ← 生データ先行の現順序は維持(変更禁止)
+        let declaredEntities = try validateProlog(data)
+        // 外部 DTD 参照付き DOCTYPE の XHTML では外部実体を読まないため名前付き
+        // 実体(&nbsp; 等)が空展開され、素パースが成功して catch の救済に
+        // 入らない。既知実体を含むなら先に数値参照へ畳んでから解析し、
         // WebKit の DOM 本文と抽出テキストを一致させる(cooViewer-aj4)。
         // ※ CDATA/コメント内の見かけ実体も置換されるが、従来の catch 経路と同じ
         //   既知の制限(実在 EPUB では稀)。
-        let source = try containsNamedEntity(data) ? sanitizeEntities(data) : data
+        let source = try expandingDeclaredEntities(
+            declaredEntities,
+            in: containsNamedEntity(data) ? sanitizeEntities(data) : data)
         try validateStructure(source)
-        let document: XMLDocument
         do {
-            document = try XMLDocument(data: source, options: options)
+            return try WashiXMLTreeBuilder.parse(source)
         } catch {
             // 前処理で拾えない実体・別の整形不良は従来どおり sanitize で再挑戦
-            let sanitized = try sanitizeEntities(data)
+            let sanitized = try expandingDeclaredEntities(
+                declaredEntities, in: sanitizeEntities(data))
             try validateStructure(sanitized)
-            document = try XMLDocument(data: sanitized, options: options)
+            return try WashiXMLTreeBuilder.parse(sanitized)
         }
-        try validateDepth(document)
-        return document
+    }
+
+    /// XMLParser は外部実体の解決を切ると内部 DTD の実体も展開しない。
+    /// validateProlog が値を短い文字参照・定義済み実体に限っているため、
+    /// DOCTYPE 以降の参照を文字列置換しても再帰展開は起きない。
+    private static func expandingDeclaredEntities(
+        _ entities: [String: String], in data: Data) throws -> Data {
+        guard !entities.isEmpty,
+              let text = decodeXMLText(try normalizedXMLBytes(data)) else { return data }
+        let bytes = Data(rewriteXMLEncodingToUTF8(text).utf8)
+        guard let doctype = try internalDoctypeSlice(bytes)?.doctype else { return bytes }
+        var body = String(decoding: bytes[doctype.endIndex...], as: UTF8.self)
+        for (name, value) in entities {
+            body = body.replacingOccurrences(of: "&\(name);", with: value)
+        }
+        return bytes[..<doctype.endIndex] + Data(body.utf8)
     }
 
     // MARK: - 攻撃的 XML の遮断
@@ -166,25 +181,12 @@ enum WashiXML {
         }
     }
 
-    private static func validateDepth(_ document: XMLDocument) throws {
-        guard let root = document.rootElement() else { return }
-        var stack: [(node: XMLNode, depth: Int)] = [(root, 1)]
-        while let (node, depth) = stack.popLast() {
-            guard depth <= maxElementDepth else {
-                throw EPUBError.malformed("XML のネストが深すぎる(\(maxElementDepth) 超)")
-            }
-            for child in node.children ?? [] {
-                stack.append((child, depth + 1))
-            }
-        }
-    }
-
-    /// 内部 DTD の実体宣言を検査する。.nodeLoadExternalEntitiesNever は
-    /// **外部**実体しか遮断せず、内部サブセットの実体展開(billion laughs)は
-    /// 素通しでメモリ枯渇に至る。一方、実在の EPUB 2 系ファイルには
-    /// `<!ENTITY nbsp "&#160;">` 程度の互換シムが紛れるため、全面禁止は
-    /// せず「少数・短値・入れ子なし」の宣言だけを許す
-    private static func validateProlog(_ rawData: Data) throws {
+    /// 内部 DTD の実体宣言を検査し、許可した宣言(名前 → 値)を返す。外部実体の
+    /// 遮断だけでは内部サブセットの実体展開(billion laughs)を防げない。
+    /// 一方、実在の EPUB 2 系ファイルには `<!ENTITY nbsp "&#160;">` 程度の
+    /// 互換シムが紛れるため、全面禁止はせず「少数・短値・入れ子なし」の宣言だけを許す
+    @discardableResult
+    private static func validateProlog(_ rawData: Data) throws -> [String: String] {
         // cooViewer-oxr.85 / Washi-yru: UTF-32・EBCDIC は ASCII バイト検査を
         // 迂回して libxml2 に巨大な内部実体を展開させるため、BOM・先頭
         // バイト列・XML 宣言のいずれで判明しても解析前に拒否する。
@@ -196,14 +198,15 @@ enum WashiXML {
         // リテラルを見るスキャナが DOCTYPE を素通しし、UTF-16 で書かれた
         // 実体爆弾がガードを丸ごと迂回する
         let data = try normalizedXMLBytes(rawData)
-        guard let doctype = try internalDoctypeSlice(data) else { return }
+        guard let doctype = try internalDoctypeSlice(data) else { return [:] }
         // 引用状態を追う走査で得た内部サブセットだけを検査する。
         // 引用内のコメント/PI 区切りを宣言境界をまたいで結ぶと、
         // 間にある危険な宣言が除去され、検査を迂回されてしまう。
         let text = doctype.internalSubset
-        guard text.contains("<!ENTITY") else { return }
+        guard text.contains("<!ENTITY") else { return [:] }
         // 宣言の形は「名前 + 引用値」のみ許可(SYSTEM/PUBLIC/NDATA/
         // パラメータ実体 % は不許可 — 外部実体は読まないので宣言ごと拒否)
+        var declared: [String: String] = [:]
         var count = 0
         var searchFrom = text.startIndex
         while let range = text.range(of: "<!ENTITY", range: searchFrom..<text.endIndex) {
@@ -218,7 +221,13 @@ enum WashiXML {
                   isSafeEntityValue(String(match.2 ?? match.3 ?? "")) else {
                 throw EPUBError.malformed("内部 DTD に危険な実体宣言がある")
             }
+            // XML 1.0 §4.2: 同名の再宣言は最初が有効。定義済み 5 実体は再定義しない
+            let name = String(match.1)
+            if !["amp", "lt", "gt", "quot", "apos"].contains(name), declared[name] == nil {
+                declared[name] = String(match.2 ?? match.3 ?? "")
+            }
         }
+        return declared
     }
 
     private static func unsupportedXMLEncoding(_ data: Data) -> String? {

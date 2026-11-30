@@ -38,8 +38,7 @@ extension EPUBPublication {
             }
             // cooViewer-oxr.16: 本文も spine 宣言元ではなく描画用 fallback から得る。
             let (data, _) = try resource(at: entry.resolvedContainerPath)
-            guard let document = try? WashiXML.document(from: data),
-                  let root = document.rootElement() else { return "" }
+            guard let root = try? WashiXML.rootElement(from: data) else { return "" }
             let body = root.firstDescendant(localName: "body") ?? root
             var text = ""
             Self.appendPlainText(of: body, into: &text)
@@ -85,16 +84,22 @@ extension EPUBPublication {
 
     /// cooViewer-oxr.89/92: 要素配下のテキストを不可視要素と改行境界を
     /// 尊重しつつ連結する。
-    private static func appendPlainText(of element: XMLElement,
+    private static func appendPlainText(of element: WashiXMLElement,
                                         into text: inout String) {
-        for node in element.children ?? [] {
+        for node in element.children {
             switch node.kind {
             case .text:
-                text += node.stringValue ?? ""
+                // 表示層の JS テキスト地図との契約: XML 空白だけのテキストノードは
+                // 本文に含めない(U+3000 等の非 XML 空白は残す)
+                let value = node.stringValue
+                if value.unicodeScalars.allSatisfy({ [0x20, 0x09, 0x0A, 0x0D].contains($0.value) }) {
+                    continue
+                }
+                text += value
             case .element:
-                guard let child = node as? XMLElement,
-                      let name = child.localName else { continue }
-                if XMLElement.shouldSkipReadableTextElement(child) { continue }
+                guard let child = node as? WashiXMLElement else { continue }
+                let name = child.localName
+                if WashiXMLElement.shouldSkipReadableTextElement(child) { continue }
                 // 改行の有無は UTF-16/UTF-8 のコード単位で見る(cooViewer-0ig):
                 // Character の hasSuffix("\n") は末尾が "\r\n"(1 書記素)のとき偽になり、
                 // JS 側の UTF-16 単位の地図と改行数がずれる
@@ -108,8 +113,6 @@ extension EPUBPublication {
                    text.utf8.last != UInt8(ascii: "\n") {
                     text += "\n"
                 }
-            default:
-                continue
             }
         }
     }

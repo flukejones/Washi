@@ -2,24 +2,20 @@ import Foundation
 
 enum SMILParser {
     static func parse(data: Data, at containerPath: String) throws -> MediaOverlay {
-        let document = try WashiXML.document(from: data)
-        guard let root = document.rootElement() else {
-            throw EPUBError.malformed("SMIL が壊れている: \(containerPath)")
-        }
+        let root = try WashiXML.rootElement(from: data)
         var parallels: [MediaOverlay.Parallel] = []
         collectParallels(in: root, into: &parallels)
         return MediaOverlay(parallels: parallels, basePath: containerPath)
     }
 
     private static func collectParallels(
-        in element: XMLElement, inheritedTypes: [String] = [],
+        in element: WashiXMLElement, inheritedTypes: [String] = [],
         into result: inout [MediaOverlay.Parallel]) {
         var types = inheritedTypes
         if let own = element.attr("type", ns: XMLNamespace.epubOps, prefix: "epub") {
             types.append(own)
         }
-        for node in element.children ?? [] {
-            guard let child = node as? XMLElement else { continue }
+        for child in element.childElements {
             if child.localName == "par" {
                 let text = child.wsFirst("text", ns: XMLNamespace.smil)?.attr("src")
                 let audio = child.wsFirst("audio", ns: XMLNamespace.smil)

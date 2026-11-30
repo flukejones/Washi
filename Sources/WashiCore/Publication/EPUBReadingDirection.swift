@@ -117,11 +117,10 @@ extension EPUBPublication {
 
         for item in documents {
             guard let data = try? resource(at: item.resolvedContainerPath).data,
-                  let document = try? WashiXML.document(from: data),
-                  let root = document.rootElement()
+                  let root = try? WashiXML.rootElement(from: data)
             else { continue }
 
-            let html = root.localName?.lowercased() == "html"
+            let html = root.localName.lowercased() == "html"
                 ? root : root.firstDescendant(localName: "html")
             let body = html.flatMap { $0.firstDescendant(localName: "body") }
             if [html?.attr("style"), body?.attr("style")]
@@ -130,8 +129,7 @@ extension EPUBPublication {
                 return true
             }
 
-            let styles = root.descendants(localName: "style")
-                .compactMap(\.stringValue)
+            let styles = root.descendants(localName: "style").map(\.stringValue)
             if styles.contains(where: Self.cssUsesVerticalRTL) {
                 return true
             }

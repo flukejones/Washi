@@ -15,10 +15,12 @@ import PackageDescription
 let package = Package(
     name: "Washi",
     platforms: [
-        // WKWebView.takeSnapshot / WKURLSchemeHandler / XMLDocument が揃う範囲で
+        // WKWebView.takeSnapshot / WKURLSchemeHandler が揃う範囲で
         // できるだけ広く(cooViewer 本体は macOS 26+ だが、パッケージ単体は
         // 他アプリからの再利用を考慮して macOS 14+ とする)
-        .macOS(.v14)
+        .macOS(.v14),
+        // WashiCore のみ。Washi(表示層)は AppKit / WebKit 依存で macOS 専用
+        .iOS(.v18)
     ],
     products: [
         // 解析層のみ(ヘッドレス利用向け)

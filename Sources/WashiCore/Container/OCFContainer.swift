@@ -24,10 +24,7 @@ struct OCFContainer: Sendable {
         guard reader.exists(containerXMLPath) else {
             throw EPUBError.notAnEPUB("META-INF/container.xml がない")
         }
-        let document = try WashiXML.document(from: reader.read(containerXMLPath))
-        guard let root = document.rootElement() else {
-            throw EPUBError.malformed(containerXMLPath)
-        }
+        let root = try WashiXML.rootElement(from: reader.read(containerXMLPath))
         let rootfiles = root
             .wsFirst("rootfiles", ns: XMLNamespace.container)?
             .wsChildren("rootfile", ns: XMLNamespace.container) ?? []

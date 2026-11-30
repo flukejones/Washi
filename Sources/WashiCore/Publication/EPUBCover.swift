@@ -64,8 +64,7 @@ extension EPUBPublication {
         // 表紙ページ(XHTML)の中の唯一の画像を表紙とみなす
         guard mediaType == EPUBMediaType.xhtml,
               let (data, _) = try? resource(at: docPath),
-              let document = try? WashiXML.document(from: data),
-              let root = document.rootElement(),
+              let root = try? WashiXML.rootElement(from: data),
               let body = root.firstDescendant(localName: "body") else { return nil }
         let imgs = body.descendants(localName: "img")
         if imgs.count == 1, let src = imgs[0].attr("src") {

@@ -263,26 +263,20 @@ public final class EPUBPublication: Sendable {
                      "META-INF/com.kobobooks.display-options.xml"]
         for path in paths where reader.exists(path) {
             guard let data = try optionalContainerData(reader, at: path),
-                  let document = try? WashiXML.document(from: data),
-                  let root = document.rootElement() else { continue }
+                  let root = try? WashiXML.rootElement(from: data) else { continue }
             if optionSaysFixedLayout(root) { return true }
         }
         return false
     }
 
-    private static func optionSaysFixedLayout(_ element: XMLElement) -> Bool {
-        if element.name?.lowercased() == "option",
+    private static func optionSaysFixedLayout(_ element: WashiXMLElement) -> Bool {
+        if element.name.lowercased() == "option",
            element.attr("name")?.lowercased() == "fixed-layout",
-           (element.stringValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+           element.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
                .lowercased() == "true" {
             return true
         }
-        for child in element.children ?? [] {
-            if let child = child as? XMLElement, optionSaysFixedLayout(child) {
-                return true
-            }
-        }
-        return false
+        return element.childElements.contains(where: optionSaysFixedLayout)
     }
 
     /// マニフェストのフォールバック連鎖(指定した項目自身から始め、循環があれば

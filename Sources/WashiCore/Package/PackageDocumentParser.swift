@@ -74,8 +74,8 @@ enum PackageDocumentParser {
     ///   明示の rendition:layout がある本には影響しない(cooViewer-oxr.46 C46)。
     static func parse(data: Data, at containerPath: String,
                       legacyFixedLayoutHint: Bool = false) throws -> EPUBPackage {
-        let document = try WashiXML.document(from: data)
-        guard let root = document.rootElement(), root.localName == "package" else {
+        let root = try WashiXML.rootElement(from: data)
+        guard root.localName == "package" else {
             throw EPUBError.malformed("package 要素がない: \(containerPath)")
         }
         let version = root.attr("version") ?? "3.0"
@@ -163,13 +163,11 @@ enum PackageDocumentParser {
 
     /// metadata 直下の要素列。EPUB 2.0 の <dc-metadata>/<x-metadata> ラッパーが
     /// あればその中身も平坦化して含める(OPF 2.0.1 互換)
-    private static func flattenedChildren(_ element: XMLElement) -> [XMLElement] {
-        var result: [XMLElement] = []
-        for node in element.children ?? [] {
-            guard let child = node as? XMLElement else { continue }
+    private static func flattenedChildren(_ element: WashiXMLElement) -> [WashiXMLElement] {
+        var result: [WashiXMLElement] = []
+        for child in element.childElements {
             if child.localName == "dc-metadata" || child.localName == "x-metadata" {
-                result.append(contentsOf: (child.children ?? [])
-                    .compactMap { $0 as? XMLElement })
+                result.append(contentsOf: child.childElements)
             } else {
                 result.append(child)
             }
@@ -178,7 +176,7 @@ enum PackageDocumentParser {
     }
 
     private static func parseMetadata(
-        _ element: XMLElement,
+        _ element: WashiXMLElement,
         resolver: PropertyResolver,
         packageDirection: EPUBTextDirection?,
         packageLanguage: String?,
@@ -248,8 +246,8 @@ enum PackageDocumentParser {
         // title / creator の優先順位は文書順で決まる(EPUB RS 3.3 §5.3)。
         // display-seq は詳細情報として保持するが、配列の並べ替えには使わない。
         for child in children {
-            guard child.uri == XMLNamespace.dc || child.name?.hasPrefix("dc:") == true,
-                  let localName = child.localName else { continue }
+            guard child.uri == XMLNamespace.dc || child.name.hasPrefix("dc:") else { continue }
+            let localName = child.localName
             let value = child.normalizedText
             guard !value.isEmpty else { continue }
             let id = child.attr("id")
@@ -381,9 +379,9 @@ enum PackageDocumentParser {
         }.flatMap(EPUBTextDirection.init(rawValue:))
     }
 
-    /// cooViewer-oxr.52: FoundationXML の名前空間解決と、宣言漏れ EPUB の
+    /// cooViewer-oxr.52: 名前空間解決と、宣言漏れ EPUB の
     /// 接頭辞付き属性フォールバックの双方で xml:lang を読む。
-    private static func xmlLanguage(_ element: XMLElement) -> String? {
+    private static func xmlLanguage(_ element: WashiXMLElement) -> String? {
         element.attr(
             "lang",
             ns: "http://www.w3.org/XML/1998/namespace",
@@ -393,7 +391,7 @@ enum PackageDocumentParser {
     /// belongs-to-collection の完全解決(meta 要素の id 属性が必要なため
     /// XML を直接見直す)。id 付きが 1 つもなければ nil(簡易版を維持)
     private static func resolveCollections(
-        _ element: XMLElement, resolver: PropertyResolver,
+        _ element: WashiXMLElement, resolver: PropertyResolver,
         refinesByID: [String: [EPUBMetaItem]]) -> [EPUBCollectionMembership]? {
         var result: [EPUBCollectionMembership] = []
         var sawAny = false

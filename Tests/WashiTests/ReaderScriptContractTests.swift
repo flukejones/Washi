@@ -122,7 +122,7 @@ final class ReaderScriptContractTests: XCTestCase {
         let start = try XCTUnwrap(source.range(of: "const skipped = {"))
         let end = try XCTUnwrap(source.range(of: "};", range: start.upperBound..<source.endIndex))
         let names = Set(try captures(#"'([\w-]+)'"#, in: String(source[start.lowerBound..<end.upperBound])))
-        XCTAssertEqual(names, XMLElement.readableTextSkippedElementNames)
+        XCTAssertEqual(names, WashiXMLElement.readableTextSkippedElementNames)
     }
 
     // MARK: - 基礎 CSS の埋め込み

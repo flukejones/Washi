@@ -107,8 +107,7 @@ final class HardeningTests: XCTestCase {
         <html xmlns="http://www.w3.org/1999/xhtml"><body>\
         <p>猫&nbsp;である&mdash;名前</p></body></html>
         """
-        let document = try WashiXML.document(from: Data(xml.utf8))
-        let text = document.rootElement()?.stringValue ?? ""
+        let text = try WashiXML.rootElement(from: Data(xml.utf8)).stringValue
         XCTAssertTrue(text.contains("猫"))
         XCTAssertTrue(text.contains("である"))
         XCTAssertTrue(text.contains("名前"))
@@ -125,8 +124,7 @@ final class HardeningTests: XCTestCase {
         <html xmlns="http://www.w3.org/1999/xhtml"><body>\
         <p>実体&nbsp;検索&hellip;終端</p></body></html>
         """
-        let document = try WashiXML.document(from: Data(xml.utf8))
-        let text = document.rootElement()?.stringValue ?? ""
+        let text = try WashiXML.rootElement(from: Data(xml.utf8)).stringValue
         XCTAssertTrue(text.contains("\u{00A0}"), "NBSP が保持される")
         XCTAssertTrue(text.contains("\u{2026}"), "hellip(…)が保持される")
     }
@@ -153,8 +151,7 @@ final class HardeningTests: XCTestCase {
         <p>&yen;&ensp;&emsp;&thinsp;&rarr;</p>
         </body></html>
         """
-        let document = try WashiXML.document(from: Data(xml.utf8))
-        let text = try XCTUnwrap(document.rootElement()?.stringValue)
+        let text = try WashiXML.rootElement(from: Data(xml.utf8)).stringValue
         XCTAssertTrue(text.contains("¥"))
         XCTAssertTrue(text.contains("\u{2002}"))
         XCTAssertTrue(text.contains("\u{2003}"))
@@ -165,7 +162,7 @@ final class HardeningTests: XCTestCase {
     /// cooViewer-oxr.10/13: 表にない実体名は別の文字へ置換せず、従来どおり
     /// XML の未定義実体エラーとして扱う。
     func testUnknownNamedEntityRemainsParseError() {
-        XCTAssertThrowsError(try WashiXML.document(from: Data("<r>&foo;</r>".utf8)))
+        XCTAssertThrowsError(try WashiXML.rootElement(from: Data("<r>&foo;</r>".utf8)))
     }
 
     /// cooViewer-oxr.12/90: XML 宣言がなくても meta charset を使い、CP932 の
@@ -253,8 +250,7 @@ final class HardeningTests: XCTestCase {
         <p>著作権&copy;2020 猫&nbsp;である</p></body></html>
         """
         let data = xml.data(using: .shiftJIS)!
-        let document = try WashiXML.document(from: data)
-        let text = document.rootElement()?.stringValue ?? ""
+        let text = try WashiXML.rootElement(from: data).stringValue
         XCTAssertTrue(text.contains("著作権"))
         XCTAssertTrue(text.contains("猫"))
         XCTAssertTrue(text.contains("である"))
@@ -268,8 +264,7 @@ final class HardeningTests: XCTestCase {
         """
         var data = Data([0xFF, 0xFE])
         data.append(xml.data(using: .utf16LittleEndian)!)
-        let document = try WashiXML.document(from: data)
-        let text = document.rootElement()?.stringValue ?? ""
+        let text = try WashiXML.rootElement(from: data).stringValue
         XCTAssertTrue(text.contains("猫"))
     }
 
@@ -298,7 +293,7 @@ final class HardeningTests: XCTestCase {
         ]>
         <bomb>&c;</bomb>
         """
-        XCTAssertThrowsError(try WashiXML.document(from: Data(xml.utf8)))
+        XCTAssertThrowsError(try WashiXML.rootElement(from: Data(xml.utf8)))
     }
 
     /// 内部サブセット内の処理命令に隠した実体宣言も見逃さない
@@ -309,7 +304,7 @@ final class HardeningTests: XCTestCase {
         <!ENTITY b "&a;&a;&a;&a;&a;&a;&a;&a;&a;&a;">\
         <!ENTITY c "&b;&b;&b;&b;&b;&b;&b;&b;&b;&b;"> ]><r>&c;</r>
         """
-        XCTAssertThrowsError(try WashiXML.document(from: Data(xml.utf8)))
+        XCTAssertThrowsError(try WashiXML.rootElement(from: Data(xml.utf8)))
     }
 
     /// 実体値のコメント区切りを宣言境界をまたいで結ぶと、入れ子の宣言が
@@ -324,7 +319,7 @@ final class HardeningTests: XCTestCase {
           <!ENTITY close "-->">
         ]><r>&c;</r>
         """
-        XCTAssertThrowsError(try WashiXML.document(from: Data(xml.utf8))) { error in
+        XCTAssertThrowsError(try WashiXML.rootElement(from: Data(xml.utf8))) { error in
             guard case EPUBError.malformed = error else {
                 return XCTFail("引用内コメントによる迂回の拒否ではない: \(error)")
             }
@@ -342,7 +337,7 @@ final class HardeningTests: XCTestCase {
           <!ENTITY close "?>">
         ]><r>&c;</r>
         """
-        XCTAssertThrowsError(try WashiXML.document(from: Data(xml.utf8))) { error in
+        XCTAssertThrowsError(try WashiXML.rootElement(from: Data(xml.utf8))) { error in
             guard case EPUBError.malformed = error else {
                 return XCTFail("引用内 PI による迂回の拒否ではない: \(error)")
             }
@@ -360,7 +355,7 @@ final class HardeningTests: XCTestCase {
           <!ENTITY z "-->">
         ]><r>&c;</r>
         """
-        XCTAssertThrowsError(try WashiXML.document(from: Data(xml.utf8))) { error in
+        XCTAssertThrowsError(try WashiXML.rootElement(from: Data(xml.utf8))) { error in
             guard case EPUBError.malformed = error else {
                 return XCTFail("SYSTEM リテラルによる迂回の拒否ではない: \(error)")
             }
@@ -378,7 +373,7 @@ final class HardeningTests: XCTestCase {
           <!ENTITY cl '-->'>
         ]><r>&c;</r>
         """
-        XCTAssertThrowsError(try WashiXML.document(from: Data(xml.utf8))) { error in
+        XCTAssertThrowsError(try WashiXML.rootElement(from: Data(xml.utf8))) { error in
             guard case EPUBError.malformed = error else {
                 return XCTFail("単引用符内コメントによる迂回の拒否ではない: \(error)")
             }
@@ -396,7 +391,7 @@ final class HardeningTests: XCTestCase {
           <!ENTITY cl '?>'>
         ]><r>&c;</r>
         """
-        XCTAssertThrowsError(try WashiXML.document(from: Data(xml.utf8))) { error in
+        XCTAssertThrowsError(try WashiXML.rootElement(from: Data(xml.utf8))) { error in
             guard case EPUBError.malformed = error else {
                 return XCTFail("単引用符内 PI による迂回の拒否ではない: \(error)")
             }
@@ -414,7 +409,7 @@ final class HardeningTests: XCTestCase {
           <!NOTATION m SYSTEM "-->">
         ]><r>&c;</r>
         """
-        XCTAssertThrowsError(try WashiXML.document(from: Data(xml.utf8))) { error in
+        XCTAssertThrowsError(try WashiXML.rootElement(from: Data(xml.utf8))) { error in
             guard case EPUBError.malformed = error else {
                 return XCTFail("NOTATION コメントによる迂回の拒否ではない: \(error)")
             }
@@ -432,7 +427,7 @@ final class HardeningTests: XCTestCase {
           <!NOTATION m SYSTEM "?>">
         ]><r>&c;</r>
         """
-        XCTAssertThrowsError(try WashiXML.document(from: Data(xml.utf8))) { error in
+        XCTAssertThrowsError(try WashiXML.rootElement(from: Data(xml.utf8))) { error in
             guard case EPUBError.malformed = error else {
                 return XCTFail("NOTATION PI による迂回の拒否ではない: \(error)")
             }
@@ -455,7 +450,7 @@ final class HardeningTests: XCTestCase {
         data.append(try XCTUnwrap("<!--".data(using: .utf16LittleEndian)))
         data.append(contentsOf: [0x00, 0xD8])
         data.append(try XCTUnwrap(("-->" + xml).data(using: .utf16LittleEndian)))
-        XCTAssertThrowsError(try WashiXML.document(from: data)) { error in
+        XCTAssertThrowsError(try WashiXML.rootElement(from: data)) { error in
             guard case EPUBError.malformed = error else {
                 return XCTFail("孤立サロゲートを含む UTF-16 の実体爆弾の拒否ではない: \(error)")
             }
@@ -477,7 +472,7 @@ final class HardeningTests: XCTestCase {
             var data = Data([0xFF, 0xFE])
             if encoding == .utf16BigEndian { data = Data([0xFE, 0xFF]) }
             data.append(xml.data(using: encoding)!)
-            XCTAssertThrowsError(try WashiXML.document(from: data),
+            XCTAssertThrowsError(try WashiXML.rootElement(from: data),
                                  "\(encoding) 実体爆弾が通った")
         }
     }
@@ -490,7 +485,7 @@ final class HardeningTests: XCTestCase {
             0x99, 0xA2, 0x89, 0x96, 0x95, 0x7E, 0x7F, 0xF1,
             0x4B, 0xF0, 0x7F, 0x6F, 0x6E, 0x4C, 0x99, 0x61, 0x6E,
         ])
-        XCTAssertThrowsError(try WashiXML.document(from: data)) { error in
+        XCTAssertThrowsError(try WashiXML.rootElement(from: data)) { error in
             guard case EPUBError.malformed(let detail) = error else {
                 return XCTFail("EBCDIC 専用の拒否ではない: \(error)")
             }
@@ -519,7 +514,7 @@ final class HardeningTests: XCTestCase {
         ] {
             var data = bom
             data.append(xml.data(using: encoding)!)
-            XCTAssertThrowsError(try WashiXML.document(from: data)) { error in
+            XCTAssertThrowsError(try WashiXML.rootElement(from: data)) { error in
                 guard case EPUBError.malformed(let detail) = error else {
                     return XCTFail("UTF-32 専用の拒否ではない: \(error)")
                 }
@@ -531,7 +526,7 @@ final class HardeningTests: XCTestCase {
         // BOM を持たない ASCII バイトでも、宣言が UTF-32 なら同じく拒否する。
         let declared = Data(
             "<?xml version=\"1.0\" encoding=\"UTF-32\"?><r/>".utf8)
-        XCTAssertThrowsError(try WashiXML.document(from: declared))
+        XCTAssertThrowsError(try WashiXML.rootElement(from: declared))
         if let residentBefore, let residentAfter = residentByteCount() {
             let growth = residentAfter > residentBefore
                 ? residentAfter - residentBefore : 0
@@ -547,7 +542,7 @@ final class HardeningTests: XCTestCase {
         let xml = "<!DOCTYPE r ["
             + String(repeating: "<!--<!ENTITY", count: 32_000)
         let started = ContinuousClock.now
-        XCTAssertThrowsError(try WashiXML.document(from: Data(xml.utf8))) { error in
+        XCTAssertThrowsError(try WashiXML.rootElement(from: Data(xml.utf8))) { error in
             guard case EPUBError.malformed(let detail) = error else {
                 return XCTFail("malformed ではない: \(error)")
             }
@@ -565,7 +560,7 @@ final class HardeningTests: XCTestCase {
           <!ENTITY ok "&#160;">]>
         <html><p>a&ok;</p></html>
         """
-        XCTAssertNoThrow(try WashiXML.document(from: Data(xml.utf8)))
+        XCTAssertNoThrow(try WashiXML.rootElement(from: Data(xml.utf8)))
     }
 
     /// 定義済み実体(&lt; 等)を値に含むシムは許容される(再帰しないので安全)
@@ -573,7 +568,7 @@ final class HardeningTests: XCTestCase {
         let xml = """
         <!DOCTYPE x [<!ENTITY arrow "&lt;-&gt;">]><x>a&arrow;b</x>
         """
-        XCTAssertNoThrow(try WashiXML.document(from: Data(xml.utf8)))
+        XCTAssertNoThrow(try WashiXML.rootElement(from: Data(xml.utf8)))
     }
 
     /// 実在ファイルの互換シム(&nbsp; 等の短い文字参照実体)は許容される
@@ -584,8 +579,8 @@ final class HardeningTests: XCTestCase {
         <!DOCTYPE html [<!ENTITY nbsp "&#160;"><!ENTITY copy '&#169;'>]>
         <html><p>a&nbsp;b&copy;</p></html>
         """
-        let document = try WashiXML.document(from: Data(xml.utf8))
-        XCTAssertEqual(document.rootElement()?.name, "html")
+        let root = try WashiXML.rootElement(from: Data(xml.utf8))
+        XCTAssertEqual(root.name, "html")
     }
 
     /// Washi-yru: 実体宣言のない非 UTF-8 の内部サブセットは従来どおり通す。
@@ -602,8 +597,8 @@ final class HardeningTests: XCTestCase {
             """
             let data = try XCTUnwrap(xml.data(using: encoding))
             XCTAssertNil(String(data: data, encoding: .utf8))
-            let document = try WashiXML.document(from: data)
-            XCTAssertEqual(document.rootElement()?.stringValue, "日本語", charset)
+            let root = try WashiXML.rootElement(from: data)
+            XCTAssertEqual(root.stringValue, "日本語", charset)
         }
     }
 
@@ -622,7 +617,7 @@ final class HardeningTests: XCTestCase {
             ]><r>&c;</r>
             """
             let data = try XCTUnwrap(xml.data(using: encoding))
-            XCTAssertThrowsError(try WashiXML.document(from: data), charset) { error in
+            XCTAssertThrowsError(try WashiXML.rootElement(from: data), charset) { error in
                 guard case EPUBError.malformed(let detail) = error else {
                     return XCTFail("非 UTF-8 の実体宣言の拒否ではない: \(error)")
                 }
@@ -642,8 +637,8 @@ final class HardeningTests: XCTestCase {
             <r>a&ok;b</r>
             """
             let data = try XCTUnwrap(xml.data(using: encoding))
-            let document = try WashiXML.document(from: data)
-            XCTAssertEqual(document.rootElement()?.stringValue, "a\u{00A0}b", charset)
+            let root = try WashiXML.rootElement(from: data)
+            XCTAssertEqual(root.stringValue, "a\u{00A0}b", charset)
         }
     }
 
@@ -652,21 +647,21 @@ final class HardeningTests: XCTestCase {
         let smuggle = """
         <!DOCTYPE x [<!ENTITY a "&#38;b;"><!ENTITY b "y">]><x>&a;</x>
         """
-        XCTAssertThrowsError(try WashiXML.document(from: Data(smuggle.utf8)))
+        XCTAssertThrowsError(try WashiXML.rootElement(from: Data(smuggle.utf8)))
         let huge = "<!DOCTYPE x [<!ENTITY a \"\(String(repeating: "z", count: 100))\">]><x/>"
-        XCTAssertThrowsError(try WashiXML.document(from: Data(huge.utf8)))
+        XCTAssertThrowsError(try WashiXML.rootElement(from: Data(huge.utf8)))
         // 上限(64)を超える大量宣言は拒否。20 個程度の実在シム集は許容する
         let many = "<!DOCTYPE x ["
             + (0..<80).map { "<!ENTITY e\($0) \"v\">" }.joined() + "]><x/>"
-        XCTAssertThrowsError(try WashiXML.document(from: Data(many.utf8)))
+        XCTAssertThrowsError(try WashiXML.rootElement(from: Data(many.utf8)))
         let modest = "<!DOCTYPE x ["
             + (0..<20).map { "<!ENTITY e\($0) \"v\">" }.joined() + "]><x/>"
-        XCTAssertNoThrow(try WashiXML.document(from: Data(modest.utf8)))
+        XCTAssertNoThrow(try WashiXML.rootElement(from: Data(modest.utf8)))
         // SYSTEM 文字列内の "]>" で検査を早期終了させて後続宣言を隠す抜け道
         let hidden = """
         <!DOCTYPE x SYSTEM "u]>v" [<!ENTITY a "&#38;">]><x/>
         """
-        XCTAssertThrowsError(try WashiXML.document(from: Data(hidden.utf8)))
+        XCTAssertThrowsError(try WashiXML.rootElement(from: Data(hidden.utf8)))
     }
 
     /// 外部 DTD 参照のみの DOCTYPE(NCX / XHTML1.1 実在形)は従来どおり通る
@@ -677,7 +672,7 @@ final class HardeningTests: XCTestCase {
           "http://www.daisy.org/z3986/2005/ncx-2005-1.dtd">
         <ncx xmlns="http://www.daisy.org/z3986/2005/ncx/"/>
         """
-        XCTAssertNoThrow(try WashiXML.document(from: Data(xml.utf8)))
+        XCTAssertNoThrow(try WashiXML.rootElement(from: Data(xml.utf8)))
     }
 
     /// 上限直後も 2,000 段以上も、スタックの小さい協調スレッドで
@@ -688,7 +683,7 @@ final class HardeningTests: XCTestCase {
             let deep = String(repeating: "<a>", count: depth)
                 + String(repeating: "</a>", count: depth)
             let result = await Task.detached {
-                Result { _ = try WashiXML.document(from: Data(deep.utf8)) }
+                Result { _ = try WashiXML.rootElement(from: Data(deep.utf8)) }
             }.value
             XCTAssertThrowsError(try result.get()) { error in
                 guard case EPUBError.malformed = error else {
@@ -704,7 +699,7 @@ final class HardeningTests: XCTestCase {
         let deep = String(repeating: "<a>", count: 2_000) + "&nbsp;"
             + String(repeating: "</a>", count: 2_000)
         let result = await Task.detached {
-            Result { _ = try WashiXML.document(from: Data(deep.utf8)) }
+            Result { _ = try WashiXML.rootElement(from: Data(deep.utf8)) }
         }.value
         XCTAssertThrowsError(try result.get()) { error in
             guard case EPUBError.malformed = error else {
@@ -721,7 +716,7 @@ final class HardeningTests: XCTestCase {
             + String(repeating: "<a>", count: 2_000)
             + String(repeating: "</a>", count: 2_000)
         let result = await Task.detached {
-            Result { _ = try WashiXML.document(from: Data(deep.utf8)) }
+            Result { _ = try WashiXML.rootElement(from: Data(deep.utf8)) }
         }.value
         XCTAssertThrowsError(try result.get()) { error in
             guard case EPUBError.malformed = error else {
@@ -733,7 +728,7 @@ final class HardeningTests: XCTestCase {
     /// ルートも数え、上限をちょうど 1 個超える 1,000,001 要素だけで拒否する。
     func testExcessiveElementCountRejected() {
         let xml = "<r>" + String(repeating: "<a/>", count: 1_000_000) + "</r>"
-        XCTAssertThrowsError(try WashiXML.document(from: Data(xml.utf8))) { error in
+        XCTAssertThrowsError(try WashiXML.rootElement(from: Data(xml.utf8))) { error in
             guard case EPUBError.malformed = error else {
                 return XCTFail("要素数超過の拒否が malformed ではない: \(error)")
             }
@@ -745,8 +740,8 @@ final class HardeningTests: XCTestCase {
         for depth in [500, 512] {
             let xml = String(repeating: "<a>", count: depth)
                 + String(repeating: "</a>", count: depth)
-            let document = try WashiXML.document(from: Data(xml.utf8))
-            XCTAssertEqual(document.rootElement()?.name, "a")
+            let root = try WashiXML.rootElement(from: Data(xml.utf8))
+            XCTAssertEqual(root.name, "a")
         }
     }
 
@@ -754,16 +749,16 @@ final class HardeningTests: XCTestCase {
     func testNamedEntitiesWithinDepthLimitRecovered() throws {
         let xml = String(repeating: "<a>", count: 500) + "猫&nbsp;&hellip;本文"
             + String(repeating: "</a>", count: 500)
-        let document = try WashiXML.document(from: Data(xml.utf8))
-        XCTAssertEqual(document.rootElement()?.stringValue, "猫\u{00A0}…本文")
+        let root = try WashiXML.rootElement(from: Data(xml.utf8))
+        XCTAssertEqual(root.stringValue, "猫\u{00A0}…本文")
     }
 
     /// 前パスの一般的なパースエラーで救済を妨げず、未知の符号化宣言を
     /// sanitize が UTF-8 に書き換える従来の再試行で解析できる。
     func testPreflightParseErrorStillAllowsSanitizeRetry() throws {
         let xml = "<?xml version=\"1.0\" encoding=\"Washi-Unknown\"?><r>猫</r>"
-        let document = try WashiXML.document(from: Data(xml.utf8))
-        XCTAssertEqual(document.rootElement()?.stringValue, "猫")
+        let root = try WashiXML.rootElement(from: Data(xml.utf8))
+        XCTAssertEqual(root.stringValue, "猫")
     }
 
     /// 比率検査(1032:1)を通る「本物の高圧縮 deflate」でも、宣言サイズが

@@ -47,10 +47,7 @@ public struct EPUBNavigation: Sendable {
 /// EPUB 3 ナビゲーション文書(XHTML nav。EPUB 3.3 §7)のパーサ
 enum NavigationDocumentParser {
     static func parse(data: Data, at containerPath: String) throws -> EPUBNavigation {
-        let document = try WashiXML.document(from: data)
-        guard let root = document.rootElement() else {
-            throw EPUBError.malformed("ナビゲーション文書が壊れている: \(containerPath)")
-        }
+        let root = try WashiXML.rootElement(from: data)
         var navigation = EPUBNavigation()
         navigation.basePath = containerPath
 
@@ -73,30 +70,26 @@ enum NavigationDocumentParser {
         return navigation
     }
 
-    private static func collectNavElements(_ element: XMLElement) -> [XMLElement] {
-        var result: [XMLElement] = []
+    private static func collectNavElements(_ element: WashiXMLElement) -> [WashiXMLElement] {
+        var result: [WashiXMLElement] = []
         if element.localName == "nav" { result.append(element) }
-        for node in element.children ?? [] {
-            if let child = node as? XMLElement {
-                result.append(contentsOf: collectNavElements(child))
-            }
+        for child in element.childElements {
+            result.append(contentsOf: collectNavElements(child))
         }
         return result
     }
 
     /// nav 直下の ol(なければ子孫最初の ol)を木として読む
-    private static func parseList(_ nav: XMLElement) -> [EPUBNavItem] {
+    private static func parseList(_ nav: WashiXMLElement) -> [EPUBNavItem] {
         guard let list = nav.firstDescendant(localName: "ol") else { return [] }
         return parseListItems(list)
     }
 
-    private static func parseListItems(_ list: XMLElement) -> [EPUBNavItem] {
+    private static func parseListItems(_ list: WashiXMLElement) -> [EPUBNavItem] {
         var items: [EPUBNavItem] = []
-        for node in list.children ?? [] {
-            guard let li = node as? XMLElement, li.localName == "li" else { continue }
+        for li in list.childElements where li.localName == "li" {
             var children: [EPUBNavItem] = []
-            for childNode in li.children ?? [] {
-                guard let child = childNode as? XMLElement else { continue }
+            for child in li.childElements {
                 if child.localName == "ol" {
                     children = parseListItems(child)
                 }
@@ -120,9 +113,8 @@ enum NavigationDocumentParser {
 
     /// cooViewer-oxr.7: li のラベル領域を探索し、入れ子の ol は除外する
     private static func firstLabelDescendant(_ localName: String,
-                                             in element: XMLElement) -> XMLElement? {
-        for node in element.children ?? [] {
-            guard let child = node as? XMLElement else { continue }
+                                             in element: WashiXMLElement) -> WashiXMLElement? {
+        for child in element.childElements {
             if child.localName == localName { return child }
             if child.localName == "ol" { continue }
             if let found = firstLabelDescendant(localName, in: child) {
@@ -137,10 +129,7 @@ enum NavigationDocumentParser {
 /// ことが多く、nav 文書がない場合のフォールバックに使う
 enum NCXParser {
     static func parse(data: Data, at containerPath: String) throws -> EPUBNavigation {
-        let document = try WashiXML.document(from: data)
-        guard let root = document.rootElement() else {
-            throw EPUBError.malformed("NCX が壊れている: \(containerPath)")
-        }
+        let root = try WashiXML.rootElement(from: data)
         var navigation = EPUBNavigation()
         navigation.basePath = containerPath
         if let navMap = root.wsFirst("navMap", ns: XMLNamespace.ncx) {
@@ -154,7 +143,7 @@ enum NCXParser {
         return navigation
     }
 
-    private static func parseNavPoints(in element: XMLElement) -> [EPUBNavItem] {
+    private static func parseNavPoints(in element: WashiXMLElement) -> [EPUBNavItem] {
         element.wsChildren("navPoint", ns: XMLNamespace.ncx).compactMap { point in
             guard let item = parsePoint(point) else { return nil }
             let children = parseNavPoints(in: point)
@@ -163,7 +152,7 @@ enum NCXParser {
         }
     }
 
-    private static func parsePoint(_ point: XMLElement) -> EPUBNavItem? {
+    private static func parsePoint(_ point: WashiXMLElement) -> EPUBNavItem? {
         let label = point.wsFirst("navLabel", ns: XMLNamespace.ncx)?
             .wsFirst("text", ns: XMLNamespace.ncx)?.readableText ?? ""
         let src = point.wsFirst("content", ns: XMLNamespace.ncx)?.attr("src")

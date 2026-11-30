@@ -56,10 +56,7 @@ public struct EPUBEncryptionInfo: Sendable {
 
     /// META-INF/encryption.xml を解析する
     static func parse(data: Data) throws -> EPUBEncryptionInfo {
-        let document = try WashiXML.document(from: data)
-        guard let root = document.rootElement() else {
-            throw EPUBError.malformed("encryption.xml")
-        }
+        let root = try WashiXML.rootElement(from: data)
         var obfuscated: [String: ObfuscationAlgorithm] = [:]
         var unknown: [String: String] = [:]
         for encryptedData in root.wsChildren("EncryptedData", ns: XMLNamespace.xmlEnc) {

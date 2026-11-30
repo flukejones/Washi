@@ -110,7 +110,7 @@ extension EPUBPublication {
             guard let data = try? resource(at: entry.resolvedContainerPath).data,
                   Self.mayContainImageElement(data),
                   (try? WashiXML.rejectsSingleImageDocument(data)) == false,
-                  let root = (try? WashiXML.document(from: data))?.rootElement(),
+                  let root = try? WashiXML.rootElement(from: data),
                   let href = Self.simpleImageHref(in: root) else { return false }
             return ContainerPath.resolve(base: entry.resolvedContainerPath, href: href) != nil
         }
@@ -249,8 +249,7 @@ extension EPUBPublication {
         // cooViewer-oxr.91: SVG 単体 spine 項目も単一 image ラッパーなら
         // 参照画像を直接デコードできる。
         if mediaType == EPUBMediaType.svg {
-            let document = try? WashiXML.document(from: data)
-            let root = document?.rootElement()
+            let root = try? WashiXML.rootElement(from: data)
             let size = root.flatMap(Self.svgSize)
             let imagePath = root.flatMap(Self.simpleSVGImageHref).flatMap {
                 ContainerPath.resolve(base: resolvedPath, href: $0)
@@ -260,8 +259,7 @@ extension EPUBPublication {
                 viewportIsDeviceSized: false, simpleImagePath: imagePath,
                 pageSpread: spread)
         }
-        guard let document = try? WashiXML.document(from: data),
-              let root = document.rootElement() else {
+        guard let root = try? WashiXML.rootElement(from: data) else {
             return FixedLayoutPageInfo(
                 spineIndex: index, viewportSize: nil,
                 viewportIsDeviceSized: false, simpleImagePath: nil,
@@ -280,7 +278,7 @@ extension EPUBPublication {
     }
 
     /// <meta name="viewport" content="width=1200, height=1920"> の解析
-    private static func viewportDescription(in root: XMLElement) -> ParsedViewport? {
+    private static func viewportDescription(in root: WashiXMLElement) -> ParsedViewport? {
         guard let head = root.firstDescendant(localName: "head") else { return nil }
         for meta in head.descendants(localName: "meta") {
             guard meta.attr("name") == "viewport",
@@ -354,7 +352,7 @@ extension EPUBPublication {
     }
 
     /// SVG ルートの寸法(viewBox 優先、なければ width/height 属性)
-    private static func svgSize(_ root: XMLElement) -> CGSize? {
+    private static func svgSize(_ root: WashiXMLElement) -> CGSize? {
         if let viewBox = root.attr("viewBox") {
             let numbers = viewBox
                 .split(whereSeparator: { $0 == " " || $0 == "," })
@@ -391,26 +389,23 @@ extension EPUBPublication {
 
     /// cooViewer-oxr.91: 非描画メタデータを除き、唯一の描画内容が image の
     /// SVG だけを直接画像ページとして扱う。
-    private static func simpleSVGImageHref(in root: XMLElement) -> String? {
-        guard root.localName?.lowercased() == "svg" else { return nil }
+    private static func simpleSVGImageHref(in root: WashiXMLElement) -> String? {
+        guard root.localName.lowercased() == "svg" else { return nil }
         let ignored: Set<String> = ["title", "desc", "defs", "metadata"]
         let structural: Set<String> = ["svg", "g", "a"]
         var hrefs: [String?] = []
         var hasUnsupportedContent = false
 
-        func inspect(_ element: XMLElement) {
-            for node in element.children ?? [] {
-                if node.kind == .text {
-                    if !(node.stringValue ?? "").trimmingCharacters(
+        func inspect(_ element: WashiXMLElement) {
+            for node in element.children {
+                guard let child = node as? WashiXMLElement else {
+                    if !node.stringValue.trimmingCharacters(
                         in: .whitespacesAndNewlines).isEmpty {
                         hasUnsupportedContent = true
                     }
                     continue
                 }
-                guard node.kind == .element,
-                      let child = node as? XMLElement,
-                      let localName = child.localName?.lowercased()
-                else { continue }
+                let localName = child.localName.lowercased()
                 if ignored.contains(localName) { continue }
                 if localName == "text" {
                     hasUnsupportedContent = true
@@ -433,7 +428,7 @@ extension EPUBPublication {
 
     /// cooViewer-oxr.6: 可視本文がなく、img / svg image の参照先が
     /// 重複を除いて 1 種類だけの XHTML なら画像 href を返す。
-    private static func simpleImageHref(in root: XMLElement) -> String? {
+    private static func simpleImageHref(in root: WashiXMLElement) -> String? {
         guard let body = root.firstDescendant(localName: "body") else { return nil }
         // cooViewer-oxr.6: ReaderScripts と同じ可視テキスト・同一 src の判定。
         // style/script や隠された代替文、KCC のパネル用複製で表紙を除外しない。

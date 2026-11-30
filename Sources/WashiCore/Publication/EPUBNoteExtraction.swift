@@ -5,37 +5,32 @@ extension EPUBPublication {
     // XML の id 探索と可読テキスト規則を Core 側へ閉じ込める。
     package func noteText(at containerPath: String, fragment: String) -> String? {
         guard let data = try? resource(at: containerPath).data,
-              let document = try? WashiXML.document(from: data),
-              let root = document.rootElement(),
+              let root = try? WashiXML.rootElement(from: data),
               let target = Self.noteElement(withID: fragment, in: root)
         else { return nil }
 
-        let selected = Self.noteContainer(for: target) ?? target
-        guard let copy = selected.copy() as? XMLElement else {
-            return selected.readableText
-        }
+        let copy = (Self.noteContainer(for: target) ?? target).deepCopy()
         // cooViewer-oxr.32: 戻り矢印は注釈本文ではないため、複製側だけから除く。
         Self.removeNoteBacklinks(from: copy)
         return copy.readableText
     }
 
     private static func noteElement(
-        withID id: String, in element: XMLElement
-    ) -> XMLElement? {
+        withID id: String, in element: WashiXMLElement
+    ) -> WashiXMLElement? {
         if element.attr("id") == id { return element }
-        for node in element.children ?? [] {
-            guard let child = node as? XMLElement else { continue }
+        for child in element.childElements {
             if let found = noteElement(withID: id, in: child) { return found }
         }
         return nil
     }
 
-    private static func noteContainer(for target: XMLElement) -> XMLElement? {
-        let name = target.localName?.lowercased()
+    private static func noteContainer(for target: WashiXMLElement) -> WashiXMLElement? {
+        let name = target.localName.lowercased()
         guard name == "li" || name == "p" else { return nil }
-        var ancestor = target.parent as? XMLElement
+        var ancestor = target.parent
         while let candidate = ancestor {
-            let candidateName = candidate.localName?.lowercased()
+            let candidateName = candidate.localName.lowercased()
             if candidateName == "aside" || candidateName == "section" {
                 let types = (candidate.attr(
                     "type", ns: XMLNamespace.epubOps, prefix: "epub") ?? "")
@@ -48,15 +43,14 @@ extension EPUBPublication {
                     return candidate
                 }
             }
-            ancestor = candidate.parent as? XMLElement
+            ancestor = candidate.parent
         }
         return nil
     }
 
-    private static func removeNoteBacklinks(from element: XMLElement) {
-        for node in element.children ?? [] {
-            guard let child = node as? XMLElement else { continue }
-            if child.localName?.lowercased() == "a",
+    private static func removeNoteBacklinks(from element: WashiXMLElement) {
+        for child in element.childElements {
+            if child.localName.lowercased() == "a",
                let href = child.attr("href")
                     ?? child.attr("href", ns: XMLNamespace.xlink, prefix: "xlink"),
                href.trimmingCharacters(in: .whitespacesAndNewlines)

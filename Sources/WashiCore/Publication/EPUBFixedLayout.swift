@@ -215,26 +215,32 @@ extension EPUBPublication {
         return nil
     }
 
-    private func uncachedFixedLayoutInfo(forSpineIndex index: Int,
-                                        data: Data) -> FixedLayoutPageInfo {
-        let entry = readingOrder[index]
-        // page-spread は接頭辞なし(EPUB 3.0 遺物)と rendition: 付き
-        // (EPUB 3.1+)の両同義形を受ける
-        let props = entry.itemRef.properties
+    /// itemref プロパティだけから見開き内の配置を求める。文書を展開しないので、
+    /// 見開きの組み立てで多数の項目を調べても安価。
+    /// page-spread は接頭辞なし(EPUB 3.0 遺物)と rendition: 付き
+    /// (EPUB 3.1+)の両同義形を受ける。
+    ///
+    /// The spread placement from the itemref properties alone. No document is
+    /// decompressed, so planning spreads across many items stays cheap.
+    /// Accepts both the unprefixed (EPUB 3.0 legacy) and `rendition:` (EPUB 3.1+)
+    /// forms of page-spread.
+    public func pageSpreadSlot(forSpineIndex index: Int) -> PageSpreadSlot? {
+        guard readingOrder.indices.contains(index) else { return nil }
+        let props = readingOrder[index].itemRef.properties
         func hasSpread(_ slot: String) -> Bool {
             props.contains("page-spread-\(slot)")
                 || props.contains("rendition:page-spread-\(slot)")
         }
-        let spread: PageSpreadSlot?
-        if hasSpread("left") {
-            spread = .left
-        } else if hasSpread("right") {
-            spread = .right
-        } else if hasSpread("center") {
-            spread = .center
-        } else {
-            spread = nil
-        }
+        if hasSpread("left") { return .left }
+        if hasSpread("right") { return .right }
+        if hasSpread("center") { return .center }
+        return nil
+    }
+
+    private func uncachedFixedLayoutInfo(forSpineIndex index: Int,
+                                        data: Data) -> FixedLayoutPageInfo {
+        let entry = readingOrder[index]
+        let spread = pageSpreadSlot(forSpineIndex: index)
 
         let resolvedPath = entry.resolvedContainerPath
         let mediaType = EPUBMediaType.normalized(entry.resolvedItem.mediaType)

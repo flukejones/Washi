@@ -33,7 +33,7 @@ extension WashiXMLElement {
 
     /// SVG の image / a が持つ参照先。xlink 名前空間の href、宣言漏れの素の
     /// `xlink:href`、SVG 2 の素の href の順に引く。
-    var xlinkHref: String? {
+    public var xlinkHref: String? {
         attr("href", ns: XMLNamespace.xlink, prefix: "xlink") ?? attr("href")
     }
 }
